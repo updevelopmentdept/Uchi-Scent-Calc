@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Uchi Scent Calc</string>
+    <string name="app_subtitle">Kalkulator Racik &amp; Harga Parfum</string>
+    <string name="action_reset">Reset ke default</string>
+    <string name="action_copy">Salin Rincian Racikan</string>
+    <string name="toast_copied">Rincian disalin</string>
+    <string name="toast_reset">Dikembalikan ke default</string>
+</resources>

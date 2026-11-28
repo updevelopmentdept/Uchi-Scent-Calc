@@ -1,0 +1,6 @@
+{
+  "name": "Uchi Scent Calc",
+  "description": "Kalkulator racik dan harga parfum isi ulang real-time dengan mode takaran standar, anggaran pelanggan, dan tabel cepat interaktif.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
