@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -11,36 +12,30 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,26 +43,24 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.domain.CalculatorMode
-import com.example.domain.formatMl
-import com.example.domain.formatRp
-import com.example.ui.components.CompactStickyBar
+import com.example.ui.components.DensityTier
 import com.example.ui.components.GlassSegmentedControl
-import com.example.ui.components.GlobalInputsCard
+import com.example.ui.components.HargaBahanBottomSheet
 import com.example.ui.components.Mode1Panel
 import com.example.ui.components.Mode2Panel
 import com.example.ui.components.Mode3Panel
 import com.example.ui.components.ResultTelemetryCard
 import com.example.ui.components.TelemetryToast
+import com.example.ui.components.resolveDensityTier
 import com.example.ui.theme.AccentCobalt
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.CanvasBottom
@@ -75,7 +68,6 @@ import com.example.ui.theme.CanvasGlowCyan
 import com.example.ui.theme.CanvasTop
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardGlass
-import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
@@ -85,26 +77,15 @@ fun UchiScentScreen(
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val context = LocalContext.current
-  val scrollState = rememberScrollState()
 
-  var resultCardBottomPx by remember { mutableFloatStateOf(0f) }
-  val showStickyBar by remember {
-    derivedStateOf {
-      resultCardBottomPx > 0f && scrollState.value > (resultCardBottomPx - 48f)
-    }
-  }
-
-  LaunchedEffect(Unit) {
-    viewModel.scrollToTopEvent.collect {
-      scrollState.animateScrollTo(0)
-    }
-  }
-
-  val mode1Result = remember(
+  val (mode1Hasil, mode1StatusTag) = remember(
     state.transactionType,
     state.hargaBotolInput,
-    state.hargaBibitInput,
+    state.slots,
     state.ukuranInput,
+    state.solventType,
+    state.hargaAbsolutInput,
+    state.hargaAlkoholInput,
     state.mode1Method,
     state.presetQuality,
     state.ratioBibitInput,
@@ -114,37 +95,31 @@ fun UchiScentScreen(
     state.computeMode1()
   }
 
-  val mode2Result = remember(
+  val mode2Output = remember(
     state.transactionType,
     state.hargaBotolInput,
-    state.hargaBibitInput,
+    state.slots,
     state.ukuranInput,
+    state.solventType,
+    state.hargaAbsolutInput,
+    state.hargaAlkoholInput,
     state.uangKonsumenInput,
-    state.checkBottle,
   ) {
     state.computeMode2()
   }
 
-  val selectedMatrixCell = remember(state.selectedMatrixCell) {
-    viewModel.selectedCell()
+  val matrix = remember(
+    state.ukuranInput,
+    state.solventType,
+    state.hargaAbsolutInput,
+    state.hargaAlkoholInput,
+  ) {
+    state.computeMatrix()
   }
 
-  val canCopy = when (state.activeMode) {
-    CalculatorMode.MODE_1_TAKARAN -> mode1Result.isValid
-    CalculatorMode.MODE_2_ANGGARAN -> mode2Result.canCopy
-    CalculatorMode.MODE_3_TABEL -> selectedMatrixCell != null
-  }
-
-  val stickyTotalText = when (state.activeMode) {
-    CalculatorMode.MODE_1_TAKARAN -> mode1Result.totalBayar?.let { formatRp(it) } ?: "—"
-    CalculatorMode.MODE_2_ANGGARAN -> mode2Result.totalBayar?.let { formatRp(it) } ?: "—"
-    CalculatorMode.MODE_3_TABEL -> selectedMatrixCell?.let { formatRp(it.hargaBibit) } ?: "—"
-  }
-
-  val stickyBibitText = when (state.activeMode) {
-    CalculatorMode.MODE_1_TAKARAN -> mode1Result.mlBibit?.let { "${formatMl(it)} ml" } ?: "—"
-    CalculatorMode.MODE_2_ANGGARAN -> mode2Result.mlBibitFinal?.let { "${formatMl(it)} ml" } ?: "—"
-    CalculatorMode.MODE_3_TABEL -> selectedMatrixCell?.let { "${formatMl(it.mlBibit)} ml" } ?: "—"
+  val selectedMatrixCell = remember(state.selectedMatrixCell, matrix) {
+    val (r, c) = state.selectedMatrixCell ?: return@remember null
+    matrix.getOrNull(r)?.getOrNull(c)
   }
 
   val copyRecipe: () -> Unit = {
@@ -158,13 +133,8 @@ fun UchiScentScreen(
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(
-        Brush.verticalGradient(
-          colors = listOf(CanvasTop, CanvasBottom),
-        ),
-      )
+      .background(Brush.verticalGradient(colors = listOf(CanvasTop, CanvasBottom)))
       .drawBehind {
-        // Soft top-left cyan ambient telemetry glow
         drawCircle(
           brush = Brush.radialGradient(
             colors = listOf(CanvasGlowCyan, Color.Transparent),
@@ -174,192 +144,274 @@ fun UchiScentScreen(
           center = Offset(size.width * 0.12f, size.height * 0.08f),
           radius = size.width * 0.95f,
         )
-      },
+      }
+      .statusBarsPadding()
+      .navigationBarsPadding(),
   ) {
-    Column(
+    BoxWithConstraints(
       modifier = Modifier
         .fillMaxSize()
-        .verticalScroll(scrollState)
-        .statusBarsPadding()
-        .navigationBarsPadding()
-        .imePadding()
-        .padding(horizontal = 16.dp, vertical = 14.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
+        .padding(
+          horizontal = 12.dp,
+          vertical = 4.dp,
+        ),
+      contentAlignment = Alignment.TopCenter,
     ) {
+      val tier = resolveDensityTier(maxHeight)
+      val outerGap = when (tier) {
+        DensityTier.XS -> 3.dp
+        DensityTier.S -> 4.dp
+        DensityTier.M -> 7.dp
+        DensityTier.L -> 9.dp
+      }
+
       Column(
         modifier = Modifier
-          .fillMaxWidth()
-          .widthIn(max = 540.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+          .fillMaxSize()
+          .widthIn(max = 430.dp),
+        verticalArrangement = Arrangement.spacedBy(outerGap),
       ) {
         // 1. Header
         AppHeader(
+          tier = tier,
+          onHargaBahanClick = viewModel::openHargaBahanSheet,
           onResetClick = viewModel::resetToDefault,
         )
 
-        // 2. Live Telemetry Result Card
+        // 2. Result Card (always visible)
         ResultTelemetryCard(
+          tier = tier,
           activeMode = state.activeMode,
-          mode1Result = mode1Result,
-          mode2Result = mode2Result,
+          ukuranEffectiveMl = state.ukuranEffectiveMl,
+          solventType = state.solventType,
+          hAlkohol = state.hargaAlkoholParsed,
+          activeBibitCount = state.activeSlots.size,
+          mode1Hasil = mode1Hasil,
+          mode1StatusTag = mode1StatusTag,
+          mode2Output = mode2Output,
           selectedMatrixCell = selectedMatrixCell,
-          checkBottle = state.checkBottle,
-          canCopy = canCopy,
           onCopyClick = copyRecipe,
-          modifier = Modifier.onGloballyPositioned { coords ->
-            resultCardBottomPx = coords.positionInParent().y + coords.size.height.toFloat()
-          },
+          onUseMatrixInMode2 = viewModel::applySelectedCellToMode2,
         )
 
-        // 3. Global Inputs
-        GlobalInputsCard(
-          state = state,
-          onTransactionTypeChange = viewModel::setTransactionType,
-          onHargaBotolChange = viewModel::setHargaBotolInput,
-          onHargaBibitChange = viewModel::setHargaBibitInput,
-          onPricePillClick = viewModel::selectPricePill,
-          onBottlePillClick = viewModel::selectBottlePill,
-          onManualBottleClick = viewModel::enableManualBottle,
-          onManualBottleInputChange = viewModel::setManualBottleInput,
-        )
+        // 3. Panel Input (fills remaining vertical space, zero scroll)
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f),
+        ) {
+          AnimatedContent(
+            targetState = state.activeMode,
+            transitionSpec = {
+              fadeIn(tween(150)) togetherWith fadeOut(tween(150))
+            },
+            label = "mode_panel_crossfade",
+          ) { mode ->
+            when (mode) {
+              CalculatorMode.MODE_1_TAKARAN -> Mode1Panel(
+                tier = tier,
+                state = state,
+                onTransactionTypeChange = viewModel::setTransactionType,
+                onHargaBotolChange = viewModel::setHargaBotolInput,
+                onSelectBibitSlot = viewModel::selectBibitSlot,
+                onAddBibitSlot = viewModel::addBibitSlot,
+                onRemoveBibitSlot = viewModel::removeBibitSlot,
+                onBibitHargaChange = viewModel::setBibitHargaInput,
+                onBibitBagianChange = viewModel::setBibitBagianInput,
+                onStepBibitBagian = viewModel::stepBibitBagian,
+                onPricePillClick = viewModel::selectPricePill,
+                onBottlePillClick = viewModel::selectBottlePill,
+                onManualBottleClick = viewModel::enableManualBottle,
+                onManualBottleInputChange = viewModel::setManualBottleInput,
+                onSolventTypeChange = viewModel::setSolventType,
+                onOpenHargaBahanSheet = viewModel::openHargaBahanSheet,
+                onMethodChange = viewModel::setMode1Method,
+                onPresetSelect = viewModel::setPresetQuality,
+                onRatioBibitChange = viewModel::setRatioBibitInput,
+                onRatioPelarutChange = viewModel::setRatioPelarutInput,
+                onRasioPillClick = viewModel::selectRasioPill,
+                onPersenChange = viewModel::setPersenInput,
+                onPersenPillClick = viewModel::selectPersenPill,
+              )
 
-        // 4. Mode Tabs
+              CalculatorMode.MODE_2_ANGGARAN -> Mode2Panel(
+                tier = tier,
+                state = state,
+                onTransactionTypeChange = viewModel::setTransactionType,
+                onHargaBotolChange = viewModel::setHargaBotolInput,
+                onSelectBibitSlot = viewModel::selectBibitSlot,
+                onAddBibitSlot = viewModel::addBibitSlot,
+                onRemoveBibitSlot = viewModel::removeBibitSlot,
+                onBibitHargaChange = viewModel::setBibitHargaInput,
+                onBibitBagianChange = viewModel::setBibitBagianInput,
+                onStepBibitBagian = viewModel::stepBibitBagian,
+                onPricePillClick = viewModel::selectPricePill,
+                onUangChange = viewModel::setUangKonsumenInput,
+                onBudgetPillClick = viewModel::selectBudgetPill,
+                onBottlePillClick = viewModel::selectBottlePill,
+                onManualBottleClick = viewModel::enableManualBottle,
+                onManualBottleInputChange = viewModel::setManualBottleInput,
+                onSolventTypeChange = viewModel::setSolventType,
+                onOpenHargaBahanSheet = viewModel::openHargaBahanSheet,
+              )
+
+              CalculatorMode.MODE_3_TABEL -> Mode3Panel(
+                tier = tier,
+                state = state,
+                matrix = matrix,
+                onChipClick = { viewModel.setActiveMode(CalculatorMode.MODE_2_ANGGARAN) },
+                onCellTap = viewModel::toggleMatrixCell,
+              )
+            }
+          }
+        }
+
+        // 4. Bottom Tab Bar (thumb-friendly)
         GlassSegmentedControl(
           options = CalculatorMode.entries,
           selectedOption = state.activeMode,
           labelProvider = { it.label },
           onSelect = viewModel::setActiveMode,
           tagPrefix = "mode_tab",
-        )
-
-        // 5. Active Mode Panel
-        AnimatedContent(
-          targetState = state.activeMode,
-          transitionSpec = { fadeIn() togetherWith fadeOut() },
-          label = "mode_panel_switch",
-        ) { mode ->
-          when (mode) {
-            CalculatorMode.MODE_1_TAKARAN -> Mode1Panel(
-              state = state,
-              onMethodChange = viewModel::setMode1Method,
-              onPresetSelect = viewModel::setPresetQuality,
-              onRatioBibitChange = viewModel::setRatioBibitInput,
-              onRatioPelarutChange = viewModel::setRatioPelarutInput,
-              onPersenChange = viewModel::setPersenInput,
-            )
-
-            CalculatorMode.MODE_2_ANGGARAN -> Mode2Panel(
-              state = state,
-              onUangChange = viewModel::setUangKonsumenInput,
-              onBudgetPillClick = viewModel::selectBudgetPill,
-              onCheckBottleChange = viewModel::setCheckBottle,
-            )
-
-            CalculatorMode.MODE_3_TABEL -> Mode3Panel(
-              matrix = viewModel.matrix,
-              selectedCell = state.selectedMatrixCell,
-              onCellTap = viewModel::toggleMatrixCell,
-              onUseSelectedClick = viewModel::applySelectedCellToMode2,
-            )
-          }
-        }
-
-        // 6. Footer Note
-        Text(
-          text = "Uchi Scent Calc · Kalkulator racik parfum real-time",
-          style = MaterialTheme.typography.labelSmall,
-          color = TextMuted,
-          textAlign = TextAlign.Center,
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 24.dp),
+          height = when (tier) {
+            DensityTier.XS -> 30.dp
+            DensityTier.S -> 34.dp
+            else -> 42.dp
+          },
         )
       }
     }
 
-    // Compact Sticky Bar when main Result Card scrolls out of view
-    CompactStickyBar(
-      visible = showStickyBar,
-      totalText = stickyTotalText,
-      bibitText = stickyBibitText,
-      canCopy = canCopy,
-      onCopyClick = copyRecipe,
-      modifier = Modifier.align(Alignment.TopCenter),
+    // Bottom Sheet Harga Bahan
+    HargaBahanBottomSheet(
+      visible = state.isHargaBahanSheetOpen,
+      hargaAbsolutInput = state.hargaAbsolutInput,
+      hargaAlkoholInput = state.hargaAlkoholInput,
+      onHargaAbsolutChange = viewModel::setHargaAbsolutInput,
+      onHargaAlkoholChange = viewModel::setHargaAlkoholInput,
+      onResetDefault = viewModel::resetHargaBahanDefault,
+      onDismiss = viewModel::closeHargaBahanSheet,
     )
 
-    // Floating Telemetry Toast
+    // Floating Toast
     TelemetryToast(
       message = state.toastMessage,
       modifier = Modifier
         .align(Alignment.BottomCenter)
-        .navigationBarsPadding()
-        .padding(horizontal = 20.dp, vertical = 18.dp),
+        .padding(horizontal = 20.dp, vertical = 62.dp),
     )
   }
 }
 
 @Composable
 private fun AppHeader(
+  tier: DensityTier,
+  onHargaBahanClick: () -> Unit,
   onResetClick: () -> Unit,
 ) {
+  val headerHeight = when (tier) {
+    DensityTier.XS -> 28.dp
+    DensityTier.S -> 32.dp
+    DensityTier.M -> 42.dp
+    DensityTier.L -> 46.dp
+  }
+  val showSubtitle = tier == DensityTier.M || tier == DensityTier.L
+  val iconBtnSize = when (tier) {
+    DensityTier.XS -> 28.dp
+    DensityTier.S -> 32.dp
+    else -> 38.dp
+  }
+
   Row(
-    modifier = Modifier.fillMaxWidth(),
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(headerHeight),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
     Row(
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      modifier = Modifier.weight(1f),
     ) {
       Box(
         modifier = Modifier
-          .size(42.dp)
-          .clip(RoundedCornerShape(12.dp))
+          .size(if (tier == DensityTier.XS || tier == DensityTier.S) 28.dp else 34.dp)
+          .clip(RoundedCornerShape(10.dp))
           .background(
             Brush.linearGradient(
               colors = listOf(AccentCyan.copy(alpha = 0.24f), AccentCobalt.copy(alpha = 0.28f)),
             ),
           )
-          .border(1.dp, AccentCyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+          .border(1.dp, AccentCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
           imageVector = Icons.Rounded.WaterDrop,
           contentDescription = null,
           tint = AccentCyan,
-          modifier = Modifier.size(22.dp),
+          modifier = Modifier.size(17.dp),
         )
       }
       Column {
         Text(
           text = "Uchi Scent Calc",
-          style = MaterialTheme.typography.headlineMedium,
+          style = MaterialTheme.typography.titleMedium,
+          fontSize = if (tier == DensityTier.XS || tier == DensityTier.S) 15.sp else 16.sp,
           color = TextPrimary,
           fontWeight = FontWeight.Bold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
-        Text(
-          text = "Kalkulator Racik & Harga Parfum",
-          style = MaterialTheme.typography.bodyMedium,
-          color = TextSecondary,
-        )
+        if (showSubtitle) {
+          Text(
+            text = "Kalkulator Racik & Harga Parfum",
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 11.sp,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
       }
     }
 
-    IconButton(
-      onClick = onResetClick,
-      modifier = Modifier
-        .size(48.dp)
-        .testTag("reset_button")
-        .clip(CircleShape)
-        .background(CardGlass)
-        .border(1.dp, CardBorder, CircleShape),
+    Row(
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      Icon(
-        imageVector = Icons.Rounded.RestartAlt,
-        contentDescription = "Reset ke default",
-        tint = TextPrimary,
-        modifier = Modifier.size(22.dp),
-      )
+      IconButton(
+        onClick = onHargaBahanClick,
+        modifier = Modifier
+          .size(iconBtnSize)
+          .testTag("harga_bahan_button")
+          .clip(CircleShape)
+          .background(CardGlass)
+          .border(1.dp, CardBorder, CircleShape),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Tune,
+          contentDescription = "Atur harga bahan pelarut",
+          tint = AccentCyan,
+          modifier = Modifier.size(17.dp),
+        )
+      }
+      IconButton(
+        onClick = onResetClick,
+        modifier = Modifier
+          .size(iconBtnSize)
+          .testTag("reset_button")
+          .clip(CircleShape)
+          .background(CardGlass)
+          .border(1.dp, CardBorder, CircleShape),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.RestartAlt,
+          contentDescription = "Reset ke default",
+          tint = TextPrimary,
+          modifier = Modifier.size(17.dp),
+        )
+      }
     }
   }
 }
